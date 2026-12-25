@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 const BASE = "https://pachat.ai/api/v1";
 const token = process.env.PACHAT_TOKEN;
 const geminiKey = process.env.GEMINI_API_KEY;
-const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 if (!token || !geminiKey) {
   const missing = [!token && "PACHAT_TOKEN", !geminiKey && "GEMINI_API_KEY"].filter(Boolean);
@@ -63,7 +63,7 @@ async function askGemini(messages, groupName) {
       },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 900 },
+        generationConfig: { maxOutputTokens: 900 },
       }),
     },
   );
