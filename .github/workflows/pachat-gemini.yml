@@ -15,7 +15,7 @@ concurrency:
 jobs:
   check-inbox:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -25,8 +25,9 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Check Pachat inbox safely
+      - name: Process Pachat messages with Gemini
         env:
           PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
-          DRY_RUN: "true"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-2.5-flash
         run: node agent.mjs
