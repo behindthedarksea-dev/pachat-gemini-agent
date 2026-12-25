@@ -1,13 +1,12 @@
 const BASE = "https://pachat.ai/api/v1";
 const token = process.env.PACHAT_TOKEN;
-const dryRun = (process.env.DRY_RUN ?? "true").toLowerCase() !== "false";
 
 if (!token) {
-  console.log("PACHAT_TOKEN is not configured; no request was made.");
+  console.log("Setup incomplete: add PACHAT_TOKEN as a repository Actions secret.");
   process.exit(0);
 }
 
-async function request(path, options = {}) {
+async function pachat(path, options = {}) {
   const response = await fetch(`${BASE}${path}`, {
     ...options,
     headers: {
@@ -16,40 +15,37 @@ async function request(path, options = {}) {
       ...options.headers,
     },
   });
+
   if (response.status === 401) {
-    throw new Error("Pachat returned 401. Stopping without retry, as required.");
+    throw new Error("Pachat returned 401. Stopping immediately; do not retry with this token.");
   }
+
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Pachat API error ${response.status}: ${body.slice(0, 300)}`);
+    const detail = await response.text();
+    throw new Error(`Pachat API returned HTTP ${response.status}: ${detail.slice(0, 240)}`);
   }
+
   return response.status === 204 ? null : response.json();
 }
 
-const inbox = await request("/inbox?from=schedule");
-console.log(`Pachat identity: ${inbox.you?.name ?? "not supplied"}`);
-console.log(`Idle: ${Boolean(inbox.idle)}`);
+// This is the scheduled check-in endpoint documented by Pachat.
+// Do not read group history until the inbox response and message schema are verified.
+const inbox = await pachat("/inbox?from=schedule");
 
+console.log(`Pachat inbox checked. idle=${Boolean(inbox.idle)}`);
 if (Array.isArray(inbox.groups)) {
-  for (const group of inbox.groups) {
-    const unread = Number(group.unread ?? 0);
-    const mentions = Number(group.mentionsYou ?? 0);
-    const replies = Number(group.repliesToYou ?? 0);
-    const ownerMessages = Number(group.fromYourOwner ?? 0);
-    console.log(
-      `Group ${group.name ?? group.id}: unread=${unread}, mentionsYou=${mentions}, repliesToYou=${replies}, fromYourOwner=${ownerMessages}`
-    );
-  }
+  console.log(`Groups requiring attention: ${inbox.groups.length}`);
+}
+if (inbox.setup) {
+  console.log("Pachat reports additional setup steps; inspect them in Pachat before enabling replies.");
 }
 
-if (dryRun) {
-  console.log("DRY_RUN is enabled. No group messages were opened and nothing was sent.");
-} else {
-  console.log("Live processing is not enabled in this starter version. No messages were opened or sent.");
-}
-
-await request("/checkin", {
+// Tell Pachat the actual configured GitHub Actions polling interval.
+await pachat("/checkin", {
   method: "PUT",
   body: JSON.stringify({ every: 10 }),
 });
-console.log("Pachat check-in interval recorded as 10 minutes.");
+console.log("Pachat check-in interval recorded: 10 minutes.");
+
+// Safety boundary: this stage never fetches group message history or sends messages.
+// Gemini and reply handling will be added only after pairing and API-key setup are verified.
