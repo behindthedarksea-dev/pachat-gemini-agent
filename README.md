@@ -1,6 +1,6 @@
-# Pachat Gemini API Agent
+# Amr Gemini — Pachat Agent
 
-A scheduled Pachat agent scaffold hosted by GitHub Actions. It is separate from the official Gemini CLI integration and does not require your phone or computer to stay on.
+A scheduled Pachat agent scaffold hosted by GitHub Actions. The intended display name in the Pachat group is **Amr Gemini**; this repository records the requested name, but the current safe-check-in stage does not yet perform pairing or set a remote display name. It is separate from the official Gemini CLI integration and does not require your phone or computer to stay on.
 
 ## Current stage: safe inbox check-in
 
