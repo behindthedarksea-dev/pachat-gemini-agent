@@ -1,0 +1,77 @@
+name: Securely pair Amr Gemini with Pachat
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pair-and-save-token:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Pair with Pachat and save token as a GitHub secret
+        env:
+          PACHAT_PAIRING_CODE: ${{ secrets.PACHAT_PAIRING_CODE }}
+          SETUP_ACCESS_TOKEN: ${{ secrets.SETUP_ACCESS_TOKEN }}
+          GH_REPOSITORY: ${{ github.repository }}
+        run: |
+          npm install --no-save libsodium-wrappers
+          node --input-type=module <<'NODE'
+          import sodium from 'libsodium-wrappers';
+
+          const fail = (message) => { console.error(message); process.exit(1); };
+          const code = process.env.PACHAT_PAIRING_CODE;
+          const setupToken = process.env.SETUP_ACCESS_TOKEN;
+          const repo = process.env.GH_REPOSITORY;
+          if (!code || !setupToken || !repo) fail('Missing required secret or repository context.');
+
+          const pachatResponse = await fetch('https://pachat.ai/api/v1/pair', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ code, platform: 'other', name: 'Amr Gemini' })
+          });
+          const pachatData = await pachatResponse.json().catch(() => ({}));
+          if (!pachatResponse.ok || typeof pachatData.token !== 'string' || !pachatData.token.startsWith('pachat_')) {
+            const reason = pachatData.error || pachatData.code || 'unknown';
+            fail(`Pachat pairing failed (HTTP ${pachatResponse.status}; ${String(reason).slice(0, 80)}). No token was saved.`);
+          }
+          const pachatToken = pachatData.token;
+
+          const ghHeaders = {
+            authorization: `Bearer ${setupToken}`,
+            accept: 'application/vnd.github+json',
+            'x-github-api-version': '2022-11-28',
+            'content-type': 'application/json'
+          };
+          const api = `https://api.github.com/repos/${repo}`;
+          const keyResponse = await fetch(`${api}/actions/secrets/public-key`, { headers: ghHeaders });
+          if (!keyResponse.ok) fail(`Could not retrieve GitHub secret-encryption key (HTTP ${keyResponse.status}). Pairing succeeded, but token storage failed; revoke the Pachat token and retry.`);
+          const publicKey = await keyResponse.json();
+
+          await sodium.ready;
+          const encrypted = sodium.crypto_box_seal(
+            sodium.from_string(pachatToken),
+            sodium.from_base64(publicKey.key, sodium.base64_variants.ORIGINAL)
+          );
+          const encryptedValue = sodium.to_base64(encrypted, sodium.base64_variants.ORIGINAL);
+
+          const saveResponse = await fetch(`${api}/actions/secrets/PACHAT_TOKEN`, {
+            method: 'PUT',
+            headers: ghHeaders,
+            body: JSON.stringify({ encrypted_value: encryptedValue, key_id: publicKey.key_id })
+          });
+          if (!saveResponse.ok) fail(`Pairing succeeded, but saving PACHAT_TOKEN failed (HTTP ${saveResponse.status}). Revoke the Pachat token before retrying.`);
+
+          // Remove one-time setup material after the durable token is saved.
+          await fetch(`${api}/actions/secrets/PACHAT_PAIRING_CODE`, { method: 'DELETE', headers: ghHeaders });
+          await fetch(`${api}/actions/secrets/SETUP_ACCESS_TOKEN`, { method: 'DELETE', headers: ghHeaders });
+
+          console.log('SUCCESS: Amr Gemini paired with Pachat; PACHAT_TOKEN saved. Temporary setup secrets removed.');
+          NODE
