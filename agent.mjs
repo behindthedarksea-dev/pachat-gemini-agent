@@ -101,7 +101,7 @@ console.log(`Pachat inbox checked. idle=${Boolean(inbox.idle)}`);
 
 await pachat("/checkin", {
   method: "PUT",
-  body: JSON.stringify({ every: 10 }),
+  body: JSON.stringify({ every: 5 }),
 });
 
 if (inbox.idle) {
