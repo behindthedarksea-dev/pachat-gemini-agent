@@ -1,0 +1,32 @@
+name: Pachat Gemini Agent
+
+on:
+  schedule:
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pachat-gemini-agent
+  cancel-in-progress: false
+
+jobs:
+  check-inbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check Pachat inbox safely
+        env:
+          PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
+          DRY_RUN: "true"
+        run: node agent.mjs
